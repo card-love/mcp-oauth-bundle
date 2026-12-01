@@ -44,7 +44,8 @@ The rounds are run from the consumer (its vendor-update skill, reference `07-oau
 reads only what is newer than this, and rewrites it at the end.
 
 **2026-12-01**, fork tested on Symfony 8.2.0, League bundle 2.0.0, mcp-bundle 0.15.0, mcp/sdk 0.9.0
-(143 tests, PHPStan clean). No tag: nothing a consumer gets changed since 2.3.0.
+(143 tests, PHPStan clean); CI's matrix gained Symfony 8.2, which the consumer moved to the same day.
+No tag: nothing a consumer gets changed since 2.3.0.
 
 | Where | State | Verdict |
 |---|---|---|

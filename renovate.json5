@@ -1,3 +1,15 @@
 {
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json"
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  // Composer belongs to the update round, which runs from card-love/cl-shop-backend (skill
+  // cl-shop-backend-vendor-update, 07-oauth-fork.md). Renovate keeps the CI's GitHub Actions.
+  packageRules: [
+    {
+      description: 'Composer belongs to the update round run from cl-shop-backend',
+      matchManagers: ['composer'],
+      enabled: false,
+    },
+  ],
+  lockFileMaintenance: {
+    enabled: false,
+  },
 }

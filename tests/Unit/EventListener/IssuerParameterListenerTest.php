@@ -19,6 +19,16 @@ use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 final class IssuerParameterListenerTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        Request::setTrustedHosts(['^mcp\\.example\\.test$', '^admin\\.dev\\.frenchfounders\\.com$']);
+    }
+
+    protected function tearDown(): void
+    {
+        Request::setTrustedHosts([]);
+    }
+
     public function testAddsIssToLeagueGenericRedirectResponse(): void
     {
         $response = new Response('', 302, [

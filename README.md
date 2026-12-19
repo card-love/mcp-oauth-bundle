@@ -62,6 +62,7 @@ Point this bundle at your existing login (a Symfony route name, not a URL). `con
 # config/packages/mcp_oauth.yaml
 mcp_oauth:
     login_route: app_login
+    public_base_url: https://mcp.example.com
     # consent: auto
 ```
 
@@ -122,7 +123,7 @@ security:
         - { path: '^%mcp_oauth.authorization_prefix%/consent', roles: IS_AUTHENTICATED_REMEMBERED }
 ```
 
-Behind a reverse proxy, set `mcp_oauth.public_base_url` to the public origin (and Symfony `trusted_proxies`) so issuer and resource URLs are not `http://127.0.0.1`.
+Set `mcp_oauth.public_base_url` to the public origin. It is required unless `framework.trusted_hosts` is set: without either, every request that needs the issuer fails with a `LogicException` instead of trusting the `Host` header. Behind a reverse proxy, also configure Symfony `trusted_proxies`.
 
 ## Isolation
 

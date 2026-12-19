@@ -64,6 +64,10 @@ mcp_oauth:
 
 HTTP paths come from mcp-bundle `mcp.servers.*.http.path` (not from this bundle). Every HTTP server is a protected resource. The firewall `pattern` is written in the app (`^/_mcp`, or a regex covering several paths).
 
+## CIMD
+
+A CIMD client is stored in League under `LeagueClientSynchronizer::hashClientId()` of its URL. The authorize request, and the authorize request the consent page sends the user back to, carry the URL `client_id`, so the metadata document and `cimd.trusted_domains` are checked on both. League also accepts the stored identifier itself as `client_id`, and this bundle can't tell it from the identifier of any other client, so such a request gets no CIMD checks. Turning `cimd.enabled` off or removing a domain from `cimd.trusted_domains` therefore doesn't stop the CIMD clients that are already stored: deactivate them in League too, for example with `league:oauth2-server:update-client <identifier> --deactivate`.
+
 ## DCR hardening
 
 The register endpoint is public, so it only accepts:

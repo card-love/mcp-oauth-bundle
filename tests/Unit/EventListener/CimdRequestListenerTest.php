@@ -33,6 +33,7 @@ final class CimdRequestListenerTest extends TestCase
 
         self::assertNull($event->getResponse());
         self::assertSame(LeagueClientSynchronizer::hashClientId($url), $request->query->get('client_id'));
+        self::assertSame(['scope' => 'mcp', 'client_id' => $url], $request->attributes->get(CimdRequestListener::ORIGINAL_QUERY_ATTRIBUTE));
         self::assertSame($url, $request->attributes->get('mcp_oauth.original_client_id'));
         self::assertSame('Claude', $request->attributes->get('mcp_oauth.client_name'));
     }

@@ -57,7 +57,8 @@ final readonly class ConsentListener
         }
 
         $session = $request->getSession();
-        $query = self::normalize($request->query->all());
+        $sentQuery = $request->attributes->get(CimdRequestListener::ORIGINAL_QUERY_ATTRIBUTE);
+        $query = self::normalize(\is_array($sentQuery) ? $sentQuery : $request->query->all());
 
         $approved = $session->remove(self::APPROVED_SESSION_KEY);
         if ($approved === $query) {

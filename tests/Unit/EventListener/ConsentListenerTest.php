@@ -8,6 +8,7 @@ use League\Bundle\OAuth2ServerBundle\Event\AuthorizationRequestResolveEvent;
 use League\Bundle\OAuth2ServerBundle\Model\Client;
 use League\Bundle\OAuth2ServerBundle\ValueObject\RedirectUri;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequest;
+use Omouren\McpOauthBundle\EventListener\CimdRequestListener;
 use Omouren\McpOauthBundle\EventListener\ConsentListener;
 use Omouren\McpOauthBundle\McpOauthSettings;
 use Omouren\McpOauthBundle\OAuth\CanonicalResourceUri;
@@ -125,6 +126,43 @@ final class ConsentListenerTest extends TestCase
         self::assertFalse($event->getAuthorizationResolution());
         self::assertInstanceOf(RedirectResponse::class, $event->getResponse());
         self::assertFalse($request->getSession()->has(ConsentListener::APPROVED_SESSION_KEY));
+    }
+
+    public function testPendingConsentKeepsTheQueryTheCimdClientSent(): void
+    {
+        $sent = ['scope' => 'mcp', 'client_id' => 'https://claude.ai/client', 'redirect_uri' => 'https://claude.ai/cb', 'response_type' => 'code'];
+        $request = $this->request(self::AUTHORIZE_URL);
+        $request->attributes->set(CimdRequestListener::ORIGINAL_QUERY_ATTRIBUTE, $sent);
+
+        $this->listener($request)->__invoke($this->event());
+
+        $pending = $request->getSession()->get(ConsentListener::PENDING_SESSION_KEY);
+        self::assertIsArray($pending);
+        self::assertSame(
+            ['client_id' => 'https://claude.ai/client', 'redirect_uri' => 'https://claude.ai/cb', 'response_type' => 'code', 'scope' => 'mcp'],
+            array_values($pending)[0]['query'],
+        );
+    }
+
+    public function testApprovalMatchesTheQueryTheCimdClientSent(): void
+    {
+        $sent = ['scope' => 'mcp', 'client_id' => 'https://claude.ai/client', 'redirect_uri' => 'https://claude.ai/cb', 'response_type' => 'code'];
+        $approved = ['client_id' => 'https://claude.ai/client', 'redirect_uri' => 'https://claude.ai/cb', 'response_type' => 'code', 'scope' => 'mcp'];
+
+        $returned = $this->request(self::AUTHORIZE_URL);
+        $returned->attributes->set(CimdRequestListener::ORIGINAL_QUERY_ATTRIBUTE, array_reverse($sent));
+        $returned->getSession()->set(ConsentListener::APPROVED_SESSION_KEY, $approved);
+        $returnedEvent = $this->event();
+        $this->listener($returned)->__invoke($returnedEvent);
+
+        $rewrittenOnly = $this->request(self::AUTHORIZE_URL);
+        $rewrittenOnly->getSession()->set(ConsentListener::APPROVED_SESSION_KEY, $approved);
+        $rewrittenOnlyEvent = $this->event();
+        $this->listener($rewrittenOnly)->__invoke($rewrittenOnlyEvent);
+
+        self::assertTrue($returnedEvent->getAuthorizationResolution());
+        self::assertFalse($rewrittenOnlyEvent->getAuthorizationResolution());
+        self::assertInstanceOf(RedirectResponse::class, $rewrittenOnlyEvent->getResponse());
     }
 
     public function testNonMcpAuthorizeLeavesApprovalAlone(): void

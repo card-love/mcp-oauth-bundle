@@ -12,6 +12,7 @@ use League\Bundle\OAuth2ServerBundle\ValueObject\RedirectUri;
 use League\Bundle\OAuth2ServerBundle\ValueObject\Scope;
 use Omouren\McpOauthBundle\Cimd\ClientIdMetadataDocument;
 use Omouren\McpOauthBundle\McpOauthSettings;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
 final readonly class LeagueClientSynchronizer
@@ -48,9 +49,26 @@ final readonly class LeagueClientSynchronizer
 
         $client = new Client($document->clientName, $identifier, null);
         $this->configurePublicClient($client, $document->redirectUris);
-        $this->clientManager->save($client);
+        try {
+            $this->clientManager->save($client);
+        } catch (\Throwable $e) {
+            if (!$this->storedByAnotherRequest($identifier)) {
+                throw $e;
+            }
+
+            throw new ServiceUnavailableHttpException(1, 'The client was stored by a concurrent request. Try again.', $e);
+        }
 
         return $identifier;
+    }
+
+    private function storedByAnotherRequest(string $identifier): bool
+    {
+        try {
+            return null !== $this->clientManager?->find($identifier);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**

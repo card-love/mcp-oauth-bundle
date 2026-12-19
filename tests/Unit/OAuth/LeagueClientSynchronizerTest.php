@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Omouren\McpOauthBundle\Tests\Unit\OAuth;
 
 use League\Bundle\OAuth2ServerBundle\Manager\ClientManagerInterface;
+use League\Bundle\OAuth2ServerBundle\Model\Client;
 use League\Bundle\OAuth2ServerBundle\Model\ClientInterface;
+use Omouren\McpOauthBundle\Cimd\ClientIdMetadataDocument;
 use Omouren\McpOauthBundle\McpOauthSettings;
 use Omouren\McpOauthBundle\OAuth\LeagueClientSynchronizer;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
 final class LeagueClientSynchronizerTest extends TestCase
@@ -79,6 +82,39 @@ final class LeagueClientSynchronizerTest extends TestCase
         );
 
         self::assertNull($credentials['client_secret']);
+    }
+
+    public function testAsksToRetryWhenAConcurrentRequestStoredTheCimdClientFirst(): void
+    {
+        $url = 'https://claude.ai/oauth/client-metadata.json';
+        $failure = new \RuntimeException('Duplicate entry');
+        $manager = $this->createStub(ClientManagerInterface::class);
+        $manager->method('find')->willReturnOnConsecutiveCalls(null, new Client('Claude', LeagueClientSynchronizer::hashClientId($url), null));
+        $manager->method('save')->willThrowException($failure);
+        $synchronizer = new LeagueClientSynchronizer($this->settings(), $manager);
+
+        try {
+            $synchronizer->persistFromCimd($url, new ClientIdMetadataDocument($url, 'Claude', ['https://claude.ai/api/mcp/auth_callback']));
+            self::fail('The save failure must not be ignored.');
+        } catch (ServiceUnavailableHttpException $e) {
+            self::assertSame(503, $e->getStatusCode());
+            self::assertSame(['Retry-After' => 1], $e->getHeaders());
+            self::assertSame($failure, $e->getPrevious());
+        }
+    }
+
+    public function testRethrowsASaveFailureWhenNoOtherRequestStoredTheCimdClient(): void
+    {
+        $url = 'https://claude.ai/oauth/client-metadata.json';
+        $failure = new \RuntimeException('Connection lost');
+        $manager = $this->createStub(ClientManagerInterface::class);
+        $manager->method('find')->willReturn(null);
+        $manager->method('save')->willThrowException($failure);
+        $synchronizer = new LeagueClientSynchronizer($this->settings(), $manager);
+
+        $this->expectExceptionObject($failure);
+
+        $synchronizer->persistFromCimd($url, new ClientIdMetadataDocument($url, 'Claude', ['https://claude.ai/api/mcp/auth_callback']));
     }
 
     public function testHashClientIdFitsLeagueIdentifierColumn(): void

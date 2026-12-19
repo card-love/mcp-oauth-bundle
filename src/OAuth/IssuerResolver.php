@@ -27,6 +27,10 @@ final readonly class IssuerResolver
             return rtrim($this->settings->publicBaseUrl, '/');
         }
 
+        if ([] === Request::getTrustedHosts()) {
+            throw new \LogicException('The MCP OAuth issuer would be built from the untrusted Host header. Set "mcp_oauth.public_base_url" to the public origin (e.g. "https://mcp.example.com") or configure "framework.trusted_hosts".');
+        }
+
         return $request->getSchemeAndHttpHost();
     }
 

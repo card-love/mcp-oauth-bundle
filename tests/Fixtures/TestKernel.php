@@ -104,6 +104,7 @@ final class TestKernel extends Kernel
         $routes->import('@McpOauthBundle/config/routes.yaml');
         $routes->add('app_login', '/login')->controller(DummyLoginController::class);
         $routes->add('oauth2_authorize', '/oauth2/authorize')->controller(DummyLoginController::class);
+        $routes->add('oauth2_token', '/oauth2/token')->controller(DummyLoginController::class)->methods(['POST']);
         $routes->add('mcp_probe', '/_mcp')->controller(UnauthorizedProbeController::class)->methods(['GET']);
     }
 }

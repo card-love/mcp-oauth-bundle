@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Omouren\McpOauthBundle\Tests\Unit\OAuth;
 
 use League\Bundle\OAuth2ServerBundle\Manager\ClientManagerInterface;
+use League\Bundle\OAuth2ServerBundle\Model\Client;
 use League\Bundle\OAuth2ServerBundle\Model\ClientInterface;
 use Omouren\McpOauthBundle\McpOauthSettings;
 use Omouren\McpOauthBundle\OAuth\LeagueClientSynchronizer;
+use Omouren\McpOauthBundle\Tests\Fixtures\InMemoryClientManager;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\PasswordHasher\PasswordHasherInterface;
 
@@ -79,6 +81,18 @@ final class LeagueClientSynchronizerTest extends TestCase
         );
 
         self::assertNull($credentials['client_secret']);
+    }
+
+    public function testFindsAStoredCimdClientByItsUrl(): void
+    {
+        $url = 'https://claude.ai/oauth/client-metadata.json';
+        $manager = new InMemoryClientManager();
+        $synchronizer = new LeagueClientSynchronizer($this->settings(), $manager);
+
+        self::assertFalse($synchronizer->hasCimdClient($url));
+        $manager->save(new Client('Claude', LeagueClientSynchronizer::hashClientId($url), null));
+        self::assertTrue($synchronizer->hasCimdClient($url));
+        self::assertFalse((new LeagueClientSynchronizer($this->settings()))->hasCimdClient($url));
     }
 
     public function testHashClientIdFitsLeagueIdentifierColumn(): void

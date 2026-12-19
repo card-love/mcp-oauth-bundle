@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Omouren\McpOauthBundle\Tests\Unit\OAuth;
 
 use League\Bundle\OAuth2ServerBundle\Manager\ClientManagerInterface;
+use League\Bundle\OAuth2ServerBundle\Model\Client;
 use League\Bundle\OAuth2ServerBundle\Model\ClientInterface;
+use League\Bundle\OAuth2ServerBundle\ValueObject\RedirectUri;
+use Omouren\McpOauthBundle\Cimd\ClientIdMetadataDocument;
 use Omouren\McpOauthBundle\McpOauthSettings;
 use Omouren\McpOauthBundle\OAuth\LeagueClientSynchronizer;
 use PHPUnit\Framework\TestCase;
@@ -79,6 +82,55 @@ final class LeagueClientSynchronizerTest extends TestCase
         );
 
         self::assertNull($credentials['client_secret']);
+    }
+
+    public function testDoesNotSaveAStoredCimdClientThatMatchesTheDocument(): void
+    {
+        $url = 'https://claude.ai/oauth/client-metadata.json';
+        $client = new Client('Claude', LeagueClientSynchronizer::hashClientId($url), null);
+        $client->setRedirectUris(new RedirectUri('https://claude.ai/api/mcp/auth_callback'));
+        $manager = $this->createMock(ClientManagerInterface::class);
+        $manager->method('find')->willReturn($client);
+        $manager->expects(self::never())->method('save');
+
+        (new LeagueClientSynchronizer($this->settings(), $manager))->persistFromCimd(
+            $url,
+            new ClientIdMetadataDocument($url, 'Claude', ['https://claude.ai/api/mcp/auth_callback']),
+        );
+    }
+
+    public function testSavesAStoredCimdClientWhoseRedirectUrisChanged(): void
+    {
+        $url = 'https://claude.ai/oauth/client-metadata.json';
+        $client = new Client('Claude', LeagueClientSynchronizer::hashClientId($url), null);
+        $client->setRedirectUris(new RedirectUri('https://claude.ai/old'), new RedirectUri('https://claude.ai/api/mcp/auth_callback'));
+        $manager = $this->createMock(ClientManagerInterface::class);
+        $manager->method('find')->willReturn($client);
+        $manager->expects(self::once())->method('save')->with($client);
+
+        (new LeagueClientSynchronizer($this->settings(), $manager))->persistFromCimd(
+            $url,
+            new ClientIdMetadataDocument($url, 'Claude', ['https://claude.ai/api/mcp/auth_callback']),
+        );
+
+        self::assertSame(['https://claude.ai/api/mcp/auth_callback'], array_map(static fn (RedirectUri $uri): string => (string) $uri, $client->getRedirectUris()));
+    }
+
+    public function testRenamesAStoredCimdClientWhoseNameChanged(): void
+    {
+        $url = 'https://claude.ai/oauth/client-metadata.json';
+        $client = new Client('Claude', LeagueClientSynchronizer::hashClientId($url), null);
+        $client->setRedirectUris(new RedirectUri('https://claude.ai/api/mcp/auth_callback'));
+        $manager = $this->createMock(ClientManagerInterface::class);
+        $manager->method('find')->willReturn($client);
+        $manager->expects(self::once())->method('save')->with($client);
+
+        (new LeagueClientSynchronizer($this->settings(), $manager))->persistFromCimd(
+            $url,
+            new ClientIdMetadataDocument($url, 'Claude Desktop', ['https://claude.ai/api/mcp/auth_callback']),
+        );
+
+        self::assertSame('Claude Desktop', $client->getName());
     }
 
     public function testHashClientIdFitsLeagueIdentifierColumn(): void

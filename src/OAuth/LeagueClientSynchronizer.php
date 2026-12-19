@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Omouren\McpOauthBundle\OAuth;
 
 use League\Bundle\OAuth2ServerBundle\Manager\ClientManagerInterface;
+use League\Bundle\OAuth2ServerBundle\Model\AbstractClient;
 use League\Bundle\OAuth2ServerBundle\Model\Client;
+use League\Bundle\OAuth2ServerBundle\Model\ClientInterface;
 use League\Bundle\OAuth2ServerBundle\OAuth2Grants;
 use League\Bundle\OAuth2ServerBundle\ValueObject\Grant;
 use League\Bundle\OAuth2ServerBundle\ValueObject\RedirectUri;
@@ -42,7 +44,12 @@ final readonly class LeagueClientSynchronizer
             return $identifier;
         }
 
-        if (null !== $this->clientManager->find($identifier)) {
+        $client = $this->clientManager->find($identifier);
+        if (null !== $client) {
+            if ($this->updateFromCimd($client, $document)) {
+                $this->clientManager->save($client);
+            }
+
             return $identifier;
         }
 
@@ -51,6 +58,25 @@ final readonly class LeagueClientSynchronizer
         $this->clientManager->save($client);
 
         return $identifier;
+    }
+
+    private function updateFromCimd(ClientInterface $client, ClientIdMetadataDocument $document): bool
+    {
+        $redirectUris = array_map(static fn (RedirectUri $uri): string => (string) $uri, $client->getRedirectUris());
+        $renamed = $client instanceof AbstractClient && $client->getName() !== $document->clientName;
+        if (!$renamed && $redirectUris === $document->redirectUris) {
+            return false;
+        }
+
+        if ($client instanceof AbstractClient) {
+            $client->setName($document->clientName);
+        }
+        $client->setRedirectUris(...array_map(
+            static fn (string $uri): RedirectUri => new RedirectUri($uri),
+            $document->redirectUris,
+        ));
+
+        return true;
     }
 
     /**

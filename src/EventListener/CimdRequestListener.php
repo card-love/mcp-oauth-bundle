@@ -23,6 +23,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
 #[AsEventListener(event: KernelEvents::REQUEST, priority: 16)]
 final readonly class CimdRequestListener
 {
+    public const ORIGINAL_QUERY_ATTRIBUTE = 'mcp_oauth.original_query';
+
     public function __construct(
         private McpOauthSettings $settings,
         private ClientIdMetadataResolver $resolver,
@@ -60,6 +62,7 @@ final readonly class CimdRequestListener
             return;
         }
 
+        $request->attributes->set(self::ORIGINAL_QUERY_ATTRIBUTE, $request->query->all());
         $request->attributes->set('mcp_oauth.original_client_id', $clientId);
         $request->attributes->set('mcp_oauth.client_name', $document->clientName);
         $request->attributes->set('mcp_oauth.redirect_uris', $document->redirectUris);

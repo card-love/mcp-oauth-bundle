@@ -7,14 +7,25 @@ namespace Omouren\McpOauthBundle\Tests\Functional;
 use League\Bundle\OAuth2ServerBundle\Event\AuthorizationRequestResolveEvent;
 use League\Bundle\OAuth2ServerBundle\Model\Client;
 use League\OAuth2\Server\RequestTypes\AuthorizationRequest;
+use Omouren\McpOauthBundle\Cimd\ClientIdMetadataResolver;
+use Omouren\McpOauthBundle\EventListener\CimdRequestListener;
 use Omouren\McpOauthBundle\EventListener\ConsentListener;
+use Omouren\McpOauthBundle\McpOauthSettings;
+use Omouren\McpOauthBundle\OAuth\CanonicalResourceUri;
+use Omouren\McpOauthBundle\OAuth\IssuerResolver;
+use Omouren\McpOauthBundle\OAuth\McpRequestGuard;
 use Omouren\McpOauthBundle\Tests\Fixtures\TestKernel;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\BrowserKit\Cookie;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
+use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
 final class ConsentTest extends WebTestCase
@@ -133,9 +144,70 @@ final class ConsentTest extends WebTestCase
         self::assertStringStartsWith('/oauth2/consent?consent_id=', (string) $replayed->getResponse()?->headers->get('Location'));
     }
 
+    public function testApprovalSendsTheUserBackWithTheClientIdTheCimdClientSent(): void
+    {
+        $metadataUrl = 'https://claude.ai/oauth/client-metadata.json';
+        $client = self::createClient();
+        $session = $this->newSession($client);
+        $first = Request::create('https://mcp.example.test/oauth2/authorize?'.http_build_query([
+            'response_type' => 'code',
+            'client_id' => $metadataUrl,
+            'redirect_uri' => 'https://claude.ai/api/mcp/auth_callback',
+            'scope' => 'mcp',
+            'state' => 'xyz',
+        ]));
+        $this->cimd($metadataUrl, $first);
+        $consentStart = $this->resolveRequest($first, $session);
+        $session->save();
+
+        $crawler = $client->request('GET', (string) $consentStart->getResponse()?->headers->get('Location'));
+        $client->submit($crawler->filter('form')->form());
+        $returnUri = 'https://mcp.example.test'.$client->getResponse()->headers->get('Location');
+        parse_str((string) parse_url($returnUri, \PHP_URL_QUERY), $returnQuery);
+
+        self::assertSame($metadataUrl, $returnQuery['client_id']);
+
+        $returned = Request::create($returnUri);
+        $this->cimd($metadataUrl, $returned);
+        self::assertSame($metadataUrl, $returned->attributes->get('mcp_oauth.original_client_id'));
+        self::assertTrue($this->resolveRequest($returned, $client->getRequest()->getSession())->getAuthorizationResolution());
+    }
+
+    private function cimd(string $metadataUrl, Request $request): void
+    {
+        $settings = new McpOauthSettings(
+            resourcePaths: ['/_mcp'],
+            authorizationPrefix: '/oauth2',
+            scopes: ['mcp'],
+            loginRoute: 'app_login',
+            redirectQueryParam: '_target_path',
+            consent: 'page',
+            cimdEnabled: true,
+            trustedDomains: ['claude.ai'],
+            dcrEnabled: false,
+            resourceIndicators: true,
+            issuerIdentification: true,
+            publicBaseUrl: 'https://mcp.example.test',
+        );
+        $canonical = new CanonicalResourceUri();
+        $guard = new McpRequestGuard($settings, new IssuerResolver($settings, $canonical), $canonical);
+        $http = new MockHttpClient(static fn (): MockResponse => new MockResponse(json_encode([
+            'client_id' => $metadataUrl,
+            'client_name' => 'Claude',
+            'redirect_uris' => ['https://claude.ai/api/mcp/auth_callback'],
+        ], \JSON_THROW_ON_ERROR)));
+        $listener = new CimdRequestListener($settings, new ClientIdMetadataResolver($http, new ArrayAdapter(), $settings), $guard);
+
+        $listener(new RequestEvent(self::createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST));
+    }
+
     private function resolveAuthorization(string $uri, SessionInterface $session): AuthorizationRequestResolveEvent
     {
-        $request = Request::create($uri);
+        return $this->resolveRequest(Request::create($uri), $session);
+    }
+
+    private function resolveRequest(Request $request, SessionInterface $session): AuthorizationRequestResolveEvent
+    {
         $request->setSession($session);
         $authorizationRequest = new AuthorizationRequest();
         $authorizationRequest->setRedirectUri((string) $request->query->get('redirect_uri'));

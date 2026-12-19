@@ -102,7 +102,7 @@ final readonly class McpRequestGuard
 
     private function pathEquals(string $pathInfo, string $expected): bool
     {
-        return $this->normalizePath($pathInfo) === $this->normalizePath($expected);
+        return $this->normalizePath(rawurldecode($pathInfo)) === $this->normalizePath($expected);
     }
 
     private function normalizePath(string $path): string

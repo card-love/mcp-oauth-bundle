@@ -19,6 +19,8 @@ final class McpRequestGuardTest extends TestCase
 
         self::assertTrue($guard->isResourcePath(Request::create('https://mcp.example.test/_mcp')));
         self::assertTrue($guard->isResourcePath(Request::create('https://mcp.example.test/_mcp/')));
+        self::assertTrue($guard->isResourcePath(Request::create('https://mcp.example.test/%5Fmcp')));
+        self::assertFalse($guard->isResourcePath(Request::create('https://mcp.example.test/%255Fmcp')));
         self::assertFalse($guard->isResourcePath(Request::create('https://mcp.example.test/_mcp-admin')));
         self::assertFalse($guard->isResourcePath(Request::create('https://mcp.example.test/login')));
     }
@@ -28,6 +30,7 @@ final class McpRequestGuardTest extends TestCase
         $guard = $this->guard();
 
         self::assertTrue($guard->isAuthorizePath(Request::create('https://mcp.example.test/oauth2/authorize')));
+        self::assertTrue($guard->isAuthorizePath(Request::create('https://mcp.example.test/oauth2/%61uthorize')));
         self::assertFalse($guard->isAuthorizePath(Request::create('https://mcp.example.test/oauth2/authorize-extra')));
         self::assertFalse($guard->isAuthorizePath(Request::create('https://mcp.example.test/oauth2/token')));
     }
@@ -54,6 +57,7 @@ final class McpRequestGuardTest extends TestCase
         ]);
 
         self::assertTrue($guard->isMcpToken($request));
+        self::assertTrue($guard->isMcpToken(Request::create('https://mcp.example.test/oauth2/%74oken', 'POST', ['scope' => 'mcp'])));
         self::assertFalse($guard->isMcpToken(Request::create('https://mcp.example.test/oauth2/token', 'POST')));
         self::assertTrue($guard->isMcpToken(
             Request::create('https://mcp.example.test/oauth2/token', 'POST'),

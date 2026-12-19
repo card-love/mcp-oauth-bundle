@@ -87,6 +87,29 @@ final class MetadataEndpointTest extends WebTestCase
         self::assertFalse($client->getResponse()->headers->has('Mcp-Session-Id'));
     }
 
+    public function testWwwAuthenticateOnPercentEncodedResourcePath(): void
+    {
+        $client = self::createClient();
+        $client->request('GET', '/%5Fmcp');
+
+        self::assertResponseStatusCodeSame(401);
+        $header = $client->getResponse()->headers->get('WWW-Authenticate');
+        self::assertNotNull($header);
+        self::assertStringContainsString('resource_metadata="https://mcp.example.test/.well-known/oauth-protected-resource/_mcp"', $header);
+    }
+
+    public function testTokenWithoutMcpAudienceIsRejectedOnPercentEncodedResourcePath(): void
+    {
+        $client = self::createClient();
+        $jwt = $this->unsignedJwt(['aud' => 'not-the-mcp']);
+        $client->request('GET', '/%5Fmcp', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$jwt]);
+
+        self::assertResponseStatusCodeSame(401);
+        $header = $client->getResponse()->headers->get('WWW-Authenticate');
+        self::assertNotNull($header);
+        self::assertStringContainsString('error="invalid_token"', $header);
+    }
+
     public function testAuthorizeRedirectsAnonymousUsersToLogin(): void
     {
         $client = self::createClient();

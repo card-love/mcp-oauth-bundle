@@ -21,7 +21,8 @@ git tag 2.x.y && git push origin 2.x.y
 ```
 
 Then, in the consumer: `composer update card-love/mcp-oauth-bundle`. Add the version to
-[CHANGELOG.md](../CHANGELOG.md) in the same commit as the change.
+[CHANGELOG.md](../CHANGELOG.md) in the same commit as the change. Ports that run as parallel PRs leave
+the line out (each would conflict with the next); one release commit then collects their lines.
 
 ## Upstream
 
